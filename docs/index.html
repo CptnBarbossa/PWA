@@ -132,6 +132,7 @@ input[type="checkbox"]{width:22px;height:22px;padding:0;margin:0;accent-color:va
 .wlist{display:grid}
 .wrow{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 svg text{font-family:var(--font-d);fill:var(--muted);font-size:13px}
+svg text.glbl{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;fill:var(--fg)}
 svg .val{fill:var(--fg);font-weight:600}
 .b-kcal{fill:var(--blue)} .b-prot{fill:var(--red)} .b-empty{fill:var(--sunken)}
 .goal{stroke:var(--fg);stroke-width:1.2;stroke-dasharray:5 4;opacity:.55}
@@ -143,7 +144,7 @@ svg .val{fill:var(--fg);font-weight:600}
 .pt.end{fill:var(--red)}
 .raw{fill:var(--muted);opacity:.55}
 .chart{overflow-x:auto}
-.chart svg{display:block;width:100%;height:auto;min-width:300px}
+.chart svg{display:block;width:100%;height:auto}
 .toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));background:var(--ink);color:var(--on-ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:calc(100% - 32px)}
 .restbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);color:var(--on-ink);
   padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -1017,7 +1018,7 @@ function barChart(vals,labels,goal,cls,unit){
     s+=`<rect class="${v>0?cls:'b-empty'}" x="${x.toFixed(1)}" y="${(H-pb-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>`;
     if(i%2===(n-1)%2)s+=`<text x="${(x+w/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${labels[i]}</text>`;
     if(i===n-1&&v>0)s+=`<text class="val" x="${(x+w/2).toFixed(1)}" y="${(H-pb-h-6).toFixed(1)}" text-anchor="middle">${fmt(v)}</text>`;});
-  if(goal>0){const y=H-pb-goal/mx*ih;s+=`<line class="goal" x1="${pl}" x2="${W-pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text x="${pl+2}" y="${(y-6).toFixed(1)}">цель ${fmt(goal)} ${unit}</text>`;}
+  if(goal>0){const y=H-pb-goal/mx*ih;s+=`<line class="goal" x1="${pl}" x2="${W-pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="glbl" x="${pl+2}" y="${(y-6).toFixed(1)}">цель ${fmt(goal)} ${unit}</text>`;}
   return s+'</svg>';
 }
 function weightSeries(){
@@ -1136,7 +1137,7 @@ function profFromSettings(){prof=clone(settings.profile||{});if(!prof.focus)prof
 function fillProfile(){
   profFromSettings();
   const setv=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v??'';};
-  setv('pAge',prof.age);setv('pH',prof.height);setv('pW',dec(prof.weight||latestWeight(TODAY)||''));setv('pWaist',prof.waist);setv('pNeck',prof.neck);setv('pHip',prof.hip);
+  setv('pAge',prof.age);setv('pH',prof.height);setv('pW',dec(latestWeight(TODAY)||prof.weight||''));setv('pWaist',prof.waist);setv('pNeck',prof.neck);setv('pHip',prof.hip);
   $('pAct').value=String(prof.act);
   renderProfChips();renderPlan();
 }
@@ -1155,7 +1156,9 @@ function renderProfChips(){
   $('pFocus').innerHTML=FOCUS.map(g=>`<button type="button" class="chip" data-focus="${g}" aria-pressed="${prof.focus.includes(g)}">${g}</button>`).join('');
 }
 let pTimer;
-function profChanged(){
+let pWEdited=false;
+function profChanged(e){
+  if(e&&e.target&&e.target.id==='pW')pWEdited=true;
   const num=id=>{const v=numIn($(id).value);return v>0?v:null;};
   prof.age=num('pAge');prof.height=num('pH');prof.weight=num('pW');prof.waist=num('pWaist');prof.neck=num('pNeck');prof.hip=num('pHip');prof.act=+$('pAct').value;
   renderProfChips();renderPlan();
@@ -1163,7 +1166,7 @@ function profChanged(){
 }
 function saveProfile(){
   settings={...settings,profile:clone(prof)};saveSettings();
-  const w=prof.weight;if(w>=35&&w<=250&&w!==latestWeight(TODAY))mutateDay(TODAY,d=>d.weight=r1(w));else render();
+  const w=prof.weight,ed=pWEdited;pWEdited=false;if(ed&&w>=35&&w<=250&&w!==latestWeight(TODAY))mutateDay(TODAY,d=>d.weight=r1(w));else render();
   renderGroups();exChange(false);
 }
 ['pAge','pH','pW','pWaist','pNeck','pHip'].forEach(id=>$(id).addEventListener('input',profChanged));
@@ -1206,7 +1209,7 @@ function observedTDEE(){
 }
 function sleepAvg(){const v=[];for(let i=0;i<7;i++){const s=days[addDays(TODAY,-i)]?.sleep;if(s!=null)v.push(s);}return v.length>=3?v.reduce((a,b)=>a+b,0)/v.length:null;}
 function computePlan(pr){
-  const w=pr.weight||latestWeight(TODAY);const miss=[];
+  const w=(pr===prof&&pWEdited?pr.weight:latestWeight(TODAY))||pr.weight;const miss=[];
   if(!pr.sex)miss.push('пол');if(!(pr.age>=14&&pr.age<=90))miss.push('возраст');if(!(pr.height>=120&&pr.height<=230))miss.push('рост');if(!(w>=35&&w<=250))miss.push('вес');if(!pr.goal)miss.push('результат');
   if(miss.length)return {miss};
   if(pr.age<18)return {teen:true};
@@ -1647,7 +1650,7 @@ function renderToday(){
   row(d.weight?'done':'', d.weight?'Взвешивание: '+fmt1(d.weight)+' кг':'Взвеситься утром', d.weight?'':'После туалета, до еды. Записывается во вкладке «Прогресс».', d.weight?'':'<button type="button" class="btn ghost sm" data-goto="progress">Записать</button>');
   const ws=weekStart(TODAY);let cnt=0;for(let i=0;i<7;i++)if(trained(addDays(ws,i)))cnt++;
   const pr=settings.program;
-  if(trained(TODAY)){const pd=pr&&d.prog!=null&&pr.days[d.prog];row('done','Тренировка сделана'+(pd?': '+esc(pd.t):''),d.sets.length+' '+plural(d.sets.length,['подход','подхода','подходов'])+' записано','<button type="button" class="btn ghost sm" data-goto="gym">Открыть</button>');}
+  if(trained(TODAY)){const pd=pr&&d.prog!=null&&pr.days[d.prog];const tot=pd?daySets(pd):0,left=tot>0&&d.sets.length<tot;row(left?'part':'done',(left?'Тренировка идёт':'Тренировка сделана')+(pd?': '+esc(pd.t):''),left?d.sets.length+' из '+tot+' подходов':d.sets.length+' '+plural(d.sets.length,['подход','подхода','подходов'])+' записано','<button type="button" class="btn ghost sm" data-goto="gym">Открыть</button>');}
   else if(cnt>=settings.train)row('done','Отдых','Недельная норма '+settings.train+' '+plural(settings.train,['тренировка','тренировки','тренировок'])+' уже выполнена. Мышцы растут во время восстановления.');
   else if(trained(addDays(TODAY,-1))&&settings.train<=3)row('','Можно отдохнуть','Вчера была тренировка. При '+settings.train+' тренировках в неделю лучше чередовать с отдыхом. Осталось на неделе: '+(settings.train-cnt)+'.');
   else{const nx=pr?pr.days[autoProgDay()]:null;row('',nx?'Тренировка: '+esc(nx.t):'Сегодня можно потренироваться',nx?nx.items.length+' '+plural(nx.items.length,['упражнение','упражнения','упражнений'])+', ≈'+dayMinutes(nx)+' мин. На неделе осталось '+(settings.train-cnt)+'.':'Составь программу, и я подскажу упражнения.','<button type="button" class="btn sm" data-goto="gym">Начать</button>');}
@@ -1999,11 +2002,11 @@ $('slot').value=slotNow();
 setTab(tab);buildProducts();renderGroups();renderRir();exChange(false);fillGoals();render();
 
 /* ---------- version and update check ---------- */
-const APP_VER='2026-12-03.2';
+const APP_VER='2026-12-03.3';
 $('appVer').textContent=APP_VER.replace(/^(\d{4})-(\d\d)-(\d\d)\.?(\d*)$/,(m,y,mo,d,n)=>`${+d}.${mo}.${y}${n?' ('+n+')':''}`);
 async function checkUpdate(manual){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=(await r.json()).v;
-    if(v&&v!==APP_VER){$('updBar').hidden=false;return true;}
+    if(v&&v!==APP_VER){$('updBar').hidden=false;$('updBar').style.bottom=$('restbar').hidden?'':'calc(84px + env(safe-area-inset-bottom,0px))';return true;}
     if(manual)toast('У тебя последняя версия');}
   catch(e){if(manual)toast('Нет интернета — не получилось проверить');}
   return false;}
