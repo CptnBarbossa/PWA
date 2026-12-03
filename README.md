@@ -3,7 +3,7 @@
 
 Дневник тренировок и питания в виде веб-приложения (PWA) для телефона.
 
-**Открыть и установить:** https://cptnbarbossa.github.io/zal-i-tarelka/
+**Открыть и установить:** https://cptnbarbossa.github.io/PWA/
 
 - **iPhone:** Safari → «Поделиться» → «На экран „Домой“» → «Добавить».
 - **Samsung / Android:** Samsung Internet → ☰ → «Добавить страницу на» → «Главный экран», или Chrome → ⋮ → «Установить приложение».
