@@ -204,6 +204,15 @@ svg .val{fill:var(--fg);font-weight:600}
 .mitems li.addli small{display:block;font-size:12px;color:var(--muted)}
 .mitem .swi{color:var(--blue);font-size:15px;text-align:center}
 .mitem:active{background:var(--sunken)}
+details.fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;min-height:32px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-3px);transition:transform .2s;flex:none;margin-right:4px}
+details.fold[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+details.fold:not([open]){gap:0}
+.menusum{display:grid;gap:4px;font-size:14px}
+.menusum div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px}
+.menusum div>span:first-child{color:var(--muted)}
+.mact{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 @media (prefers-reduced-motion: no-preference){.track i,.vol .fill{transition:width .35s ease}}
 @media (max-width:400px){#logCard .grid2{grid-template-columns:1fr}.stepper input{padding:0 4px}.macro{grid-template-columns:92px minmax(0,1fr) auto}.big{font-size:38px}.vol{grid-template-columns:56px minmax(0,1fr) 38px 84px;gap:8px}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.opts{grid-template-columns:1fr}}
 </style>
@@ -413,8 +422,8 @@ svg .val{fill:var(--fg);font-weight:600}
         <p id="goalsSaved" class="small muted" style="margin:0" hidden>Сохранено</p>
       </form>
 
-      <div class="card">
-        <h2>Сброс и исправление</h2>
+      <details class="card fold">
+        <summary><h2>Сброс и исправление</h2></summary>
         <p class="small muted" style="margin:0">Отдельную запись еды, подхода или веса исправляют нажатием на неё. Здесь — сброс целиком.</p>
         <div>
           <div class="resetrow"><div><b>Профиль и цель</b><div class="small muted">Пол, рост, замеры, выбранный результат</div></div><button type="button" class="btn ghost sm" data-reset="profile">Сбросить</button></div>
@@ -425,10 +434,10 @@ svg .val{fill:var(--fg);font-weight:600}
           <div class="resetrow"><div><b>Весь вес тела</b><div class="small muted">Все записи веса, еда и тренировки останутся</div></div><button type="button" class="btn ghost sm" data-reset="weights">Удалить</button></div>
           <div class="resetrow"><div><b>Все записи</b><div class="small muted">Еда, тренировки, вес, сон, цели и профиль</div></div><button type="button" class="btn ghost sm warn" data-reset="all">Удалить всё</button></div>
         </div>
-      </div>
+      </details>
 
-      <div class="card">
-        <h2>На чём основаны подсказки</h2>
+      <details class="card fold">
+        <summary><h2>На чём основаны подсказки</h2></summary>
         <h3>Питание</h3>
         <ul class="sci">
           <li><b>Белок.</b> Прирост мышц почти перестаёт расти примерно после 1,6 г/кг в день; 2,2 г/кг — верхний ориентир. <a href="https://bjsm.bmj.com/content/52/6/376.abstract" target="_blank" rel="noopener">Morton, 2018</a></li>
@@ -453,7 +462,7 @@ svg .val{fill:var(--fg);font-weight:600}
           <li><b>Тренд веса.</b> Дневной вес шумит из-за воды, полезнее сглаженный тренд. <a href="https://help.macrofactorapp.com/dashboard/weight_trend/" target="_blank" rel="noopener">MacroFactor</a></li>
         </ul>
         <p class="small muted" style="margin:0">Это общие ориентиры для здоровых взрослых, а не персональная рекомендация врача или тренера.</p>
-      </div>
+      </details>
 
       <div class="card">
         <h2>Где хранятся записи</h2>
@@ -1026,11 +1035,12 @@ function weightSeries(){
   let tr=null;const A=0.1;
   return ks.map(k=>{const w=days[k].weight;tr=tr===null?w:tr+A*(w-tr);return {k,w,t:tr};});
 }
+let wAll=false;
 function renderWeight(){
   const d=getDay(cur);if(document.activeElement!==$('bw'))$('bw').value=dec(d.weight||'');
   const lw=latestWeight(cur);$('bw').placeholder=lw?String(lw).replace('.',','):'72,5';
   const ser=weightSeries();const el=$('bwChart');
-  $('wlist').innerHTML=ser.length?[...ser].reverse().slice(0,7).map(p=>`<div class="wrow"><span>${dlShort(p.k)}</span><span class="num" style="font-size:17px">${fmt1(p.w)} кг</span><button class="x" data-del-weight="${p.k}" aria-label="Удалить вес за ${dlShort(p.k)}">×</button></div>`).join('')
+  $('wlist').innerHTML=ser.length?[...ser].reverse().slice(0,wAll?30:3).map(p=>`<div class="wrow"><span>${dlShort(p.k)}</span><span class="num" style="font-size:17px">${fmt1(p.w)} кг</span><button class="x" data-del-weight="${p.k}" aria-label="Удалить вес за ${dlShort(p.k)}">×</button></div>`).join('')+(ser.length>3?`<button type="button" class="linkbtn" data-wall style="margin-top:8px">${wAll?'Свернуть':'Показать ещё '+(Math.min(30,ser.length)-3)}</button>`:'')
     :'<p class="small muted" style="margin:4px 0 0">Записей веса пока нет.</p>';
   if(!ser.length){el.innerHTML='<div class="empty">Взвешивайся утром после туалета и до еды и записывай сюда. Через неделю появится тренд.</div>';$('bwTrend').textContent='';return;}
   const last=ser[ser.length-1];
@@ -1050,7 +1060,7 @@ function renderWeight(){
   s+=`<text x="${pl}" y="${H-8}">${dlShort(from)}</text><text x="${W-pr}" y="${H-8}" text-anchor="end">${dlShort(TODAY)}</text>`;
   el.innerHTML=s+'</svg>';
 }
-$('wlist').addEventListener('click',e=>{const k=e.target.closest('[data-del-weight]')?.dataset.delWeight;if(!k)return;
+$('wlist').addEventListener('click',e=>{if(e.target.closest('[data-wall]')){wAll=!wAll;renderWeight();return;}const k=e.target.closest('[data-del-weight]')?.dataset.delWeight;if(!k)return;
   confirmAsk('Удалить вес?','Запись '+fmt1(days[k].weight)+' кг за '+dlShort(k)+' удалится.','Удалить',()=>{mutateDay(k,d=>delete d.weight);fillProfile();toast('Вес удалён');});});
 $('bwSave').onclick=()=>{const v=numIn($('bw').value);const err=$('bwErr');
   if(!(v>=25&&v<=300)){err.textContent='Впиши вес в килограммах, например 72,5.';err.hidden=false;return;}
@@ -1786,7 +1796,7 @@ function prodTags(n){const p=PF(n);if(!p)return [];const t=[];
   if((p.g==='Яйца и молочное'&&!/^Яйц|Яичный/.test(n))||/Молоко|пюре с молоком|протеин|Казеин/i.test(n))t.push('dairy');
   return t;}
 const dishOk=(d,ex)=>d.i.every(([,n])=>!prodTags(n).some(t=>ex.includes(t)));
-function mprefs(){const m=settings.menu||{};return {excl:m.excl||[],meals:m.meals===3?3:4,seed:m.seed||1,isw:m.isw||{},repl:m.repl||{},prot:+m.prot||0,crea:!!m.crea};}
+function mprefs(){const m=settings.menu||{};return {excl:m.excl||['fish'],meals:m.meals===3?3:4,seed:m.seed||1,isw:m.isw||{},repl:m.repl||{},prot:+m.prot||0,crea:!!m.crea};}
 const itemKey=(dk,slot,idx)=>dk+'|'+slot+'|'+idx;
 /* apply the user's product swaps to a dish: per-day swaps first, then "everywhere" swaps; '' = removed (only fixed items) */
 function swapDish(d,dk,slot,mp){const rm=[];
@@ -1881,7 +1891,12 @@ function renderMenu(){
   const day=wk[di];const mp=mprefs();const names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   const cd=getDay(cur);
   const added=(m)=>m.items.every(it=>cd.meals.some(x=>x.name===it.n&&x.slot===(m.dslot||m.slot)));
-  el.innerHTML=`<div class="row"><h2>Меню на неделю</h2><span class="small muted num">${fmt(settings.kcal)} ккал · белок ${fmt(settings.p)} г</span></div>
+  const open=lsGet('gl-menu-open')==='1';
+  if(!open){el.innerHTML=`<div class="row"><h2>Меню${di===Math.round((dateOf(cur)-dateOf(ws))/864e5)?(cur===TODAY?' на сегодня':' на '+dlShort(cur)):' · '+names[di]}</h2><span class="small muted num">${fmt(day.k)} ккал · Б ${fmt(day.p)}</span></div>
+    ${day.meals.length?`<div class="menusum">${day.meals.map(m=>`<div><span>${m.slot}</span><span>${esc(m.n)}${added(m)?' <span style="color:var(--green);font-weight:700">✓</span>':''}</span></div>`).join('')}</div>`:'<div class="empty">С такими исключениями блюд не осталось.</div>'}
+    <button type="button" class="btn ghost" data-mopen="1">Открыть меню</button>`;return;}
+  el.innerHTML=`<div class="row"><h2>Меню на неделю</h2><button type="button" class="linkbtn" data-mopen="0">Свернуть</button></div>
+    <span class="small muted num" style="margin-top:-6px">${fmt(settings.kcal)} ккал · белок ${fmt(settings.p)} г в день</span>
     <div class="chips">${names.map((n,i)=>`<button type="button" class="chip" data-mday="${i}" aria-pressed="${i===di}">${n} ${dateOf(addDays(ws,i)).getDate()}</button>`).join('')}</div>
     ${!day.meals.length?'<div class="empty">С такими исключениями блюд не осталось. Убери что-нибудь в настройках меню.</div>':
     day.meals.map((m,mi)=>`<div class="menumeal"><div class="slothead"><h3>${m.slot}</h3><span class="tag">${fmt(m.k)} ккал · Б ${fmt(m.p)}</span></div>
@@ -1889,7 +1904,7 @@ function renderMenu(){
       <ul class="mitems">${m.supp?m.items.map(it=>`<li><span>${esc(it.n)}</span><span class="num">${gText(it.n,it.g)}</span></li>`).join(''):
         m.items.map(it=>it.add?`<li class="addli"><span>${esc(it.n)}<small>добавлен, чтобы добрать калории</small></span><span class="num">${gText(it.n,it.g)}</span></li>`:`<li><button type="button" class="mitem" data-mit="${di}:${mi}:${it.idx}" aria-label="Заменить: ${esc(it.n)}"><span>${esc(it.n)}${it.o!==it.n?`<small>вместо: ${esc(it.o)}</small>`:''}${dryG(it.n,it.g)?`<small class="dry">≈ ${dryG(it.n,it.g)} г сухой крупы</small>`:''}</span><span class="num">${gText(it.n,it.g)}</span><span class="swi" aria-hidden="true">⇄</span></button></li>`).join('')+
         m.rm.map(r=>`<li><button type="button" class="mitem rm" data-mit="${di}:${mi}:${r.idx}" aria-label="Вернуть: ${esc(r.o)}"><span><s>${esc(r.o)}</s><small>убрано</small></span><span class="num">—</span><span class="swi" aria-hidden="true">⇄</span></button></li>`).join('')}</ul>
-      ${added(m)?'<span class="small" style="color:var(--green);font-weight:700">✓ Добавлено в дневник</span>':`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-meat="${di}:${mi}">Добавить в дневник${cur===TODAY?'':' за '+dlShort(cur)}</button><button type="button" class="btn ghost sm" data-mpart="${di}:${mi}">Съел не всё</button></div>`}
+      ${added(m)?'<span class="small" style="color:var(--green);font-weight:700">✓ Добавлено в дневник</span>':`<div class="mact"><button type="button" class="btn ghost sm" data-meat="${di}:${mi}">Добавить${cur===TODAY?'':' за '+dlShort(cur)}</button><button type="button" class="linkbtn" data-mpart="${di}:${mi}">Съел не всё</button></div>`}
       ${m.supp?'<span class="small muted">Протеин и креатин меняются в «Настроить».</span>':''}</div>`).join('')}
     ${(()=>{const miss=Object.keys(mp.meals===3?SHARE3:SHARE4).filter(sl=>!day.meals.some(m=>m.slot===sl));return miss.length&&day.meals.length?`<div class="hint"><span>Для приёма «${miss.join('», «')}» нет блюд без исключённых продуктов, поэтому за день выходит меньше цели.</span></div>`:'';})()}
     <div class="hint"><span><b>Итого за день: ${fmt(day.k)} ккал, белок ${fmt(day.p)} г</b></span><span class="muted">Порции подобраны под твои цели. Нажми на продукт в блюде, чтобы заменить его. Граммы пересчитаются.</span></div>
@@ -1902,6 +1917,7 @@ function renderMenu(){
 function saveMenu(patch){settings={...settings,menu:{...mprefs(),...patch}};saveSettings();render();}
 document.addEventListener('click',e=>{
   const t=e.target;
+  const mo=t.closest('[data-mopen]');if(mo){lsSet('gl-menu-open',mo.dataset.mopen);renderMenu();if(mo.dataset.mopen==='0')$('menuCard').scrollIntoView({block:'nearest'});return;}
   const md=t.closest('[data-mday]');if(md){menuDay=+md.dataset.mday;renderMenu();return;}
   const ma=t.closest('[data-meat]');if(ma){const [di,mi]=ma.dataset.meat.split(':').map(Number);const m=weekMenu(weekStart(cur))[di].meals[mi];
     mutateDay(cur,d=>m.items.forEach(it=>d.meals.push({id:uidGen(),slot:m.dslot||m.slot,time:nowTime(),...mealFrom({...PF(it.n),n:it.n},it.g)})));toast('Добавлено: '+m.n);return;}
@@ -2002,7 +2018,7 @@ $('slot').value=slotNow();
 setTab(tab);buildProducts();renderGroups();renderRir();exChange(false);fillGoals();render();
 
 /* ---------- version and update check ---------- */
-const APP_VER='2026-12-03.3';
+const APP_VER='2026-12-03.4';
 $('appVer').textContent=APP_VER.replace(/^(\d{4})-(\d\d)-(\d\d)\.?(\d*)$/,(m,y,mo,d,n)=>`${+d}.${mo}.${y}${n?' ('+n+')':''}`);
 async function checkUpdate(manual){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=(await r.json()).v;
