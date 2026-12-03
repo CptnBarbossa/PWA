@@ -392,7 +392,7 @@ svg .val{fill:var(--fg);font-weight:600}
 
       <form class="card" id="goalsForm" novalidate>
         <h2>Мои цели</h2>
-        <p class="small muted" style="margin:0">Можно поставить вручную или кнопкой «Применить план». Изменения сохраняются сами.</p>
+        <div id="goalSrc" class="small"></div>
         <div class="grid2">
           <div class="field"><label for="gK">Ккал в день</label><input id="gK" type="number" inputmode="numeric" min="0"></div>
           <div class="field"><label for="gP">Белок, г</label><input id="gP" type="number" inputmode="numeric" min="0"></div>
@@ -1103,7 +1103,9 @@ function saveGoals(){
   Object.entries(GMAP).forEach(([id,k])=>{let v=Math.round(numIn($(id).value));if(!(v>0))return;
     if(k==='train')v=Math.min(7,v);if(k==='restC'||k==='restI')v=Math.min(600,Math.max(15,v));
     if(v!==ns[k]){ns[k]=v;changed=true;}});
-  if(!changed)return;settings=ns;saveSettings();render();exChange(false);
+  if(!changed)return;
+  const g=planGoals();if(g&&PLANKEYS.some(k=>ns[k]!==g[k]))ns.goalSrc='manual';
+  settings=ns;saveSettings();render();exChange(false);
   $('goalsSaved').hidden=false;setTimeout(()=>$('goalsSaved').hidden=true,1800);
 }
 
@@ -1262,13 +1264,29 @@ function renderPlan(){
     <div class="field"><span class="lbl">Подходов в неделю на мышцу</span><div class="chips">${Object.keys(EX).map(gr=>`<span class="tag ${isFocusP(gr)?'ok':''}">${gr} ${volLo(gr,isFocusP(gr))}–20</span>`).join('')}</div></div>
     <div class="field"><span class="lbl">Как разбить ${prof.days} ${plural(prof.days,['тренировку','тренировки','тренировок'])}</span><span>${splitFor(prof.days)}</span><span class="small muted">При равном недельном объёме частота почти не влияет на рост — так просто удобнее набрать нужные подходы.</span></div>
     <ul class="tips"><li>${gtip}</li>${sleepTip}${prof.focus.map(f=>`<li><b>${f}.</b> ${FTIPS[f]}</li>`).join('')}</ul>
-    <button class="btn" type="button" id="applyPlan">Применить план к целям</button>
+    ${settings.goalSrc==='manual'?'<button class="btn" type="button" id="applyPlan">Применить план к целям</button>':'<span class="small" style="color:var(--green);font-weight:700">✓ «Мои цели» подстраиваются под этот план</span>'}
     <p class="small muted" style="margin:0">Через 2–3 недели сравни тренд веса с планом. Если отличается, поправь калории на 100–200.</p>`;
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#applyPlan'))return;
   const r=computePlan(prof);if(!r.kcal)return;
-  settings={...settings,kcal:r.kcal,p:r.p,c:r.c,f:r.f,train:prof.days,profile:clone(prof)};
+  settings={...settings,kcal:r.kcal,p:r.p,c:r.c,f:r.f,train:prof.days,profile:clone(prof),goalSrc:'plan'};
   saveSettings();fillGoals();render();toast('План применён: '+fmt(r.kcal)+' ккал, белок '+r.p+' г');});
+
+/* ---------- goals follow the plan unless the user set them by hand ---------- */
+const PLANKEYS=['kcal','p','c','f','train'];
+function planGoals(){if(!settings.profile)return null;if(!prof||!prof.goal)profFromSettings();const r=computePlan(prof);if(!r||!r.kcal)return null;return {kcal:r.kcal,p:r.p,c:r.c,f:r.f,train:prof.days||settings.train};}
+function syncGoals(){
+  const g=planGoals();const el=$('goalSrc');
+  if(!g){if(el)el.innerHTML='<span class="muted">Можно поставить вручную. Если заполнить профиль ниже, калории и БЖУ будут считаться по плану автоматически.</span>';return;}
+  if(settings.goalSrc!=='manual'&&PLANKEYS.some(k=>settings[k]!==g[k])){
+    settings={...settings,...g};saveSettings();
+    Object.entries(GMAP).forEach(([id,k])=>{if(document.activeElement!==$(id))$(id).value=settings[k];});}
+  if(!el)return;
+  el.innerHTML=settings.goalSrc==='manual'
+    ?`<div class="hint"><b>Цели заданы вручную</b><span class="muted">По плану: ${fmt(g.kcal)} ккал, белок ${g.p} г, углеводы ${g.c} г, жиры ${g.f} г.</span><button type="button" class="btn ghost sm" data-goalplan style="justify-self:start;margin-top:4px">Снова брать из плана</button></div>`
+    :`<span class="muted">Калории, БЖУ и число тренировок берутся из «Твой план» и обновляются сами. Если поменяешь их вручную, они перестанут подстраиваться.</span>`;
+}
+document.addEventListener('click',e=>{if(!e.target.closest('[data-goalplan]'))return;settings={...settings,goalSrc:'plan'};saveSettings();render();toast('Цели снова берутся из плана');});
 
 /* ---------- resets ---------- */
 async function deleteEverything(){
@@ -1283,7 +1301,7 @@ async function deleteEverything(){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-reset]');if(!b)return;const what=b.dataset.reset;
   if(what==='profile')confirmAsk('Сбросить профиль?','Пол, возраст, рост, замеры, цель и приоритетные мышцы очистятся. Записи еды, тренировок и веса останутся.','Сбросить',()=>{settings={...settings,profile:null};saveSettings();fillGoals();render();toast('Профиль сброшен');});
-  else if(what==='goals')confirmAsk('Вернуть цели по умолчанию?','Калории, БЖУ, вода, отдых и число тренировок вернутся к примерным значениям.','Вернуть',()=>{const ns={...settings};GOALKEYS.forEach(k=>ns[k]=DEF[k]);settings=ns;saveSettings();fillGoals();render();exChange(false);toast('Цели сброшены');});
+  else if(what==='goals')confirmAsk('Вернуть цели по умолчанию?','Калории, БЖУ, вода, отдых и число тренировок вернутся к примерным значениям.','Вернуть',()=>{const ns={...settings};GOALKEYS.forEach(k=>ns[k]=DEF[k]);ns.goalSrc='plan';settings=ns;saveSettings();fillGoals();render();exChange(false);toast('Цели сброшены');});
   else if(what==='foods'){if(!myFoods().length){toast('Своих продуктов пока нет');return;}
     confirmAsk('Удалить мои продукты?','Удалится '+myFoods().length+' '+plural(myFoods().length,['продукт','продукта','продуктов'])+'. Уже записанная еда останется.','Удалить',()=>{settings={...settings,foods:[]};saveSettings();buildProducts();toast('Мои продукты удалены');});}
   else if(what==='menu'){settings={...settings,menu:null};saveSettings();render();toast('Настройки меню сброшены');}
@@ -1924,7 +1942,7 @@ function checkDay(){const t=keyOf(new Date());if(t===TODAY)return;const was=cur=
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDay();});
 window.addEventListener('focus',checkDay);setInterval(checkDay,60000);
 /* ---------- boot ---------- */
-function render(){renderHeader();renderToday();renderMenu();renderFood();renderProgToday();renderGym();renderProgress();renderProtCalc();renderPlan();renderProgCard();}
+function render(){syncGoals();renderHeader();renderToday();renderMenu();renderFood();renderProgToday();renderGym();renderProgress();renderProtCalc();renderPlan();renderProgCard();}
 $('slot').value=slotNow();
 setTab(tab);buildProducts();renderGroups();renderRir();exChange(false);fillGoals();render();
 
