@@ -155,6 +155,8 @@ svg .val{fill:var(--fg);font-weight:600}
 .restbtns{display:flex;gap:6px}
 .restbtns button{height:40px;min-width:44px;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;font-weight:700;cursor:pointer;padding:0 8px}
 .restbar.done .t{color:var(--green)}
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--ink);color:var(--on-ink);border-radius:14px;padding:10px 12px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.updbar .btn{background:var(--on-ink);color:var(--ink)}
 .sheet{position:fixed;inset:0;z-index:50;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
 .sheetp{background:var(--surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;display:grid;gap:12px;max-height:88vh;overflow:auto;
   padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -196,7 +198,9 @@ svg .val{fill:var(--fg);font-weight:600}
 .mitems li .num{color:var(--fg);font-size:15px;white-space:nowrap}
 .mitem{display:grid;grid-template-columns:minmax(0,1fr) auto 22px;gap:10px;align-items:center;width:100%;background:none;border:0;border-bottom:1px dashed var(--line);padding:7px 0;margin:0;color:var(--muted);font:inherit;text-align:left;cursor:pointer;min-height:40px}
 .mitem small{display:block;font-size:12px;color:var(--blue);margin-top:1px}
-.mitem.rm small{color:var(--muted)}
+.mitem.rm small,.mitem small.dry{color:var(--muted)}
+.mitems li.addli{padding:7px 22px 7px 0;border-bottom:1px dashed var(--line)}
+.mitems li.addli small{display:block;font-size:12px;color:var(--muted)}
 .mitem .swi{color:var(--blue);font-size:15px;text-align:center}
 .mitem:active{background:var(--sunken)}
 @media (prefers-reduced-motion: no-preference){.track i,.vol .fill{transition:width .35s ease}}
@@ -227,6 +231,7 @@ svg .val{fill:var(--fg);font-weight:600}
         <div class="row"><h2>Установи как приложение</h2><button type="button" class="x" id="installClose" aria-label="Скрыть">×</button></div>
         <div id="installBody" class="small"></div>
       </div>
+            <div class="card" id="backupCard" hidden></div>
             <div class="card" id="todayPlan" hidden></div>
       <div class="card" id="menuCard"></div>
       <div class="card" id="foodSummary"></div>
@@ -456,6 +461,7 @@ svg .val{fill:var(--fg);font-weight:600}
           <label class="btn ghost" for="impFile" style="display:grid;place-items:center;cursor:pointer">Загрузить копию</label></div>
         <input type="file" id="impFile" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
         <p class="small muted" style="margin:0">Копия — это файл со всеми записями, целями и профилем. С ней можно перенести дневник в приложение на телефоне или восстановить данные.</p>
+        <p class="small muted" style="margin:0">Версия приложения: <span class="num" id="appVer"></span> · <button type="button" class="linkbtn" id="verCheck" style="font-size:12px">проверить обновление</button></p>
         <p class="small muted" style="margin:0">БЖУ продуктов примерные, по средним справочным значениям на 100 г или 100 мл. У конкретной марки цифры могут отличаться — смотри этикетку и добавляй как свой продукт.</p>
       </div>
     </section>
@@ -475,6 +481,7 @@ svg .val{fill:var(--fg);font-weight:600}
 </div>
 <div id="sheet" class="sheet" hidden><div class="sheetp" id="sheetBody" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" hidden></div>
+<div id="updBar" class="updbar" hidden><span>Есть новая версия приложения</span><button type="button" class="btn sm" id="updGo">Обновить</button></div>
 
 <script>
 /* per 100 g (or 100 ml for drinks): k kcal, p protein, c carbs, f fat, d default portion */
@@ -1666,20 +1673,32 @@ document.addEventListener('click',e=>{
 /* ---------- backup: export & import ---------- */
 const APP_ID='zal-i-tarelka';
 function backupJSON(){return JSON.stringify({app:APP_ID,version:1,exported:new Date().toISOString(),days,settings});}
+const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}},lsSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+function markBackup(){lsSet('gl-backup',String(Date.now()));lsSet('gl-backup-snooze','');renderBackup();}
+function renderBackup(){const el=$('backupCard');if(!el)return;
+  const n=Object.keys(days).length;const last=+lsGet('gl-backup')||0,snooze=+lsGet('gl-backup-snooze')||0,now=Date.now();
+  const ago=last?Math.floor((now-last)/864e5):null;
+  const show=loaded&&mode!=='cloud'&&n>=3&&(ago===null||ago>=7)&&now>snooze;
+  el.hidden=!show;if(!show){el.innerHTML='';return;}
+  el.innerHTML=`<div class="row"><h2>Сохрани копию дневника</h2><button type="button" class="x" data-bksnooze aria-label="Напомнить позже">×</button></div>
+    <span class="small muted">${ago===null?'Копии ещё не было.':'Последняя копия — '+ago+' '+plural(ago,['день','дня','дней'])+' назад.'} Записи хранятся только на этом телефоне: если удалить иконку или iPhone почистит данные сайта, без копии они пропадут. Сохрани файл в «Файлы» или отправь себе.</span>
+    <div class="grid2"><button type="button" class="btn" data-bksave>Сохранить копию</button><button type="button" class="btn ghost" data-bksnooze>Через 3 дня</button></div>`;}
+document.addEventListener('click',e=>{if(e.target.closest('[data-bksave]')){exportData();return;}
+  if(e.target.closest('[data-bksnooze]')){lsSet('gl-backup-snooze',String(Date.now()+3*864e5));renderBackup();}});
 async function exportData(){
   const fname='zal-i-tarelka-'+TODAY+'.json',json=backupJSON();
   try{
     if(window.claude&&typeof claude.use==='function'){
       const dl=await claude.use('downloads');
-      if(dl){try{await dl.save({filename:fname,data:json});toast('Копия сохранена');}catch(e){if(e&&e.code!=='declined')toast('Не удалось сохранить файл. Попробуй ещё раз.');}return;}
+      if(dl){try{await dl.save({filename:fname,data:json});markBackup();toast('Копия сохранена');}catch(e){if(e&&e.code!=='declined')toast('Не удалось сохранить файл. Попробуй ещё раз.');}return;}
     }
     const file=new File([json],fname,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:'Копия дневника «Зал и тарелка»'});toast('Копия передана');}catch(e){if(e&&e.name!=='AbortError')toast('Не удалось поделиться файлом.');}
+      try{await navigator.share({files:[file],title:'Копия дневника «Зал и тарелка»'});markBackup();toast('Копия передана');}catch(e){if(e&&e.name!=='AbortError')toast('Не удалось поделиться файлом.');}
       return;
     }
     const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Копия скачана: '+fname);
+    setTimeout(()=>URL.revokeObjectURL(url),4000);markBackup();toast('Копия скачана: '+fname);
   }catch(e){toast('Не удалось сохранить копию.');}
 }
 async function writeAllCloud(nd,ns){
@@ -1773,12 +1792,13 @@ function swapDish(d,dk,slot,mp){const rm=[];
     if(!nn){rm.push({o:n,idx});return null;}return [r,nn,g,n,idx];}).filter(Boolean);
   return {n:d.n,i,rm};}
 function rng(seed){let a=seed>>>0;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
-const unitG=n=>n==='Яйца'?55:n==='Сывороточный протеин'?15:10;
+const unitG=n=>n==='Яйца'?55:n==='Сывороточный протеин'?15:/^Хлеб/.test(n)?30:10;
 const roundG=(n,g)=>{const u=unitG(n);return Math.max(u,Math.round(g/u)*u);};
 function gLimits(n,role){const p=PF(n),d=p.d||100;
   if(n==='Яйца')return [110,165];if(n==='Сывороточный протеин')return [15,45];
   if(role==='c'&&p.g==='Фрукты и ягоды')return [80,300];
-  return role==='p'?[Math.round(d*0.5),Math.round(d*2.5)]:[Math.max(20,Math.round(d*0.4)),Math.round(d*3)];}
+  if(role==='b')return [30,120];
+  return role==='p'?[Math.round(d*0.35),Math.round(d*2.2)]:[Math.max(20,Math.round(d*0.4)),Math.round(d*(p.g==='Крупы и гарниры'?1.75:2.5))];}
 function mealTot(items){return items.reduce((a,it)=>{const pr=PF(it.n);return {k:a.k+pr.k*it.g/100,p:a.p+pr.p*it.g/100,c:a.c+pr.c*it.g/100,f:a.f+pr.f*it.g/100};},{k:0,p:0,c:0,f:0});}
 /* day-level correction: spread the remaining protein over protein items, then the remaining calories over carb items */
 function fixDay(meals,K,P){
@@ -1792,10 +1812,18 @@ function fixDay(meals,K,P){
     if(Math.abs(dK)>30){const cs=meals.map(m=>m.items.find(i=>i.r==='c')).filter(i=>{if(!i||!(PF(i.n).k>0))return false;const [l,h]=gLimits(i.n,'c');return dK>0?i.g<h:i.g>l;});
       if(cs.length)cs.forEach(i=>{const [l,h]=gLimits(i.n,'c');i.g=roundG(i.n,Math.min(h,Math.max(l,i.g+dK/cs.length/PF(i.n).k*100)));});}
   }
-  /* carbs maxed out (e.g. a protein-heavy own dish): fill the remaining calories with the protein items */
-  for(let it=0;it<3;it++){const t=meals.reduce((a,m)=>a+mealTot(m.items).k,0),dK=K-t;if(dK<=30)break;
+  /* sides are capped: the missing calories go to bread with lunch/dinner/snack (up to 120 g each) */
+  const dayK=()=>meals.reduce((a,m)=>a+mealTot(m.items).k,0),dayP=()=>meals.reduce((a,m)=>a+mealTot(m.items).p,0);
+  let dK=K-dayK();
+  if(dK>60){const host=['Обед','Ужин','Перекус','Завтрак'].map(s=>meals.find(m=>m.slot===s)).filter(m=>m&&!m.items.some(i=>/^Хлеб|Хлебцы/.test(i.n)));
+    const need=Math.min(host.length,Math.ceil(dK/250));
+    host.slice(0,need).forEach(m=>{const n='Хлеб цельнозерновой';m.items.push({n,g:0,r:'b',o:n,add:true});});
+    const bs=meals.flatMap(m=>m.items.filter(i=>i.r==='b'));
+    if(bs.length)bs.forEach(i=>{i.g=roundG(i.n,Math.min(120,Math.max(30,dK/bs.length/PF(i.n).k*100)));});}
+  /* still short and protein is below the goal: a bit more of the protein items */
+  for(let it=0;it<3;it++){dK=K-dayK();if(dK<=60||dayP()>=P+5)break;
     const ps=meals.map(m=>m.items.find(i=>i.r==='p')).filter(i=>i&&PF(i.n).k>0&&i.g<gLimits(i.n,'p')[1]);if(!ps.length)break;
-    ps.forEach(i=>{const h=gLimits(i.n,'p')[1];i.g=roundG(i.n,Math.min(h,i.g+dK/ps.length/PF(i.n).k*100));});}
+    ps.forEach(i=>{const h=gLimits(i.n,'p')[1];i.g=roundG(i.n,Math.min(h,i.g+Math.min(dK,(P+5-dayP())/PF(i.n).p*PF(i.n).k)/ps.length/PF(i.n).k*100));});}
   meals.forEach(m=>Object.assign(m,mealTot(m.items)));
 }
 /* solve grams of protein item (gp) and carb item (gc), per 100 g, so the dish hits kcal K and protein P */
@@ -1840,6 +1868,9 @@ function weekMenu(ws){
   return days;
 }
 const gText=(n,g)=>n==='Яйца'?`${Math.round(g/55)} шт.`:`${fmt(g)} ${/Молоко|Кефир|Сок|Латте/.test(n)?'мл':'г'}`;
+/* dry weight of cooked grains/legumes, by calories: dry kcal per 100 g */
+const DRY={'Рис белый варёный':360,'Гречка варёная':343,'Паста варёная':371,'Булгур варёный':342,'Киноа варёная':368,'Чечевица варёная':352,'Нут варёный':364};
+const dryG=(n,g)=>DRY[n]?Math.round(g*PF(n).k/DRY[n]/5)*5:null;
 let menuDay=null;
 function renderMenu(){
   const el=$('menuCard');if(!loaded){el.innerHTML='';return;}
@@ -1853,9 +1884,9 @@ function renderMenu(){
     day.meals.map((m,mi)=>`<div class="menumeal"><div class="slothead"><h3>${m.slot}</h3><span class="tag">${fmt(m.k)} ккал · Б ${fmt(m.p)}</span></div>
       <b class="mname">${esc(m.n)}${!m.supp&&(m.rm.length||m.items.some(it=>it.o!==it.n))?' <span class="tag">изменено</span>':''}</b>
       <ul class="mitems">${m.supp?m.items.map(it=>`<li><span>${esc(it.n)}</span><span class="num">${gText(it.n,it.g)}</span></li>`).join(''):
-        m.items.map(it=>`<li><button type="button" class="mitem" data-mit="${di}:${mi}:${it.idx}" aria-label="Заменить: ${esc(it.n)}"><span>${esc(it.n)}${it.o!==it.n?`<small>вместо: ${esc(it.o)}</small>`:''}</span><span class="num">${gText(it.n,it.g)}</span><span class="swi" aria-hidden="true">⇄</span></button></li>`).join('')+
+        m.items.map(it=>it.add?`<li class="addli"><span>${esc(it.n)}<small>добавлен, чтобы добрать калории</small></span><span class="num">${gText(it.n,it.g)}</span></li>`:`<li><button type="button" class="mitem" data-mit="${di}:${mi}:${it.idx}" aria-label="Заменить: ${esc(it.n)}"><span>${esc(it.n)}${it.o!==it.n?`<small>вместо: ${esc(it.o)}</small>`:''}${dryG(it.n,it.g)?`<small class="dry">≈ ${dryG(it.n,it.g)} г сухой крупы</small>`:''}</span><span class="num">${gText(it.n,it.g)}</span><span class="swi" aria-hidden="true">⇄</span></button></li>`).join('')+
         m.rm.map(r=>`<li><button type="button" class="mitem rm" data-mit="${di}:${mi}:${r.idx}" aria-label="Вернуть: ${esc(r.o)}"><span><s>${esc(r.o)}</s><small>убрано</small></span><span class="num">—</span><span class="swi" aria-hidden="true">⇄</span></button></li>`).join('')}</ul>
-      ${added(m)?'<span class="small" style="color:var(--green);font-weight:700">✓ Добавлено в дневник</span>':`<button type="button" class="btn ghost sm" data-meat="${di}:${mi}">Добавить в дневник${cur===TODAY?'':' за '+dlShort(cur)}</button>`}
+      ${added(m)?'<span class="small" style="color:var(--green);font-weight:700">✓ Добавлено в дневник</span>':`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-meat="${di}:${mi}">Добавить в дневник${cur===TODAY?'':' за '+dlShort(cur)}</button><button type="button" class="btn ghost sm" data-mpart="${di}:${mi}">Съел не всё</button></div>`}
       ${m.supp?'<span class="small muted">Протеин и креатин меняются в «Настроить».</span>':''}</div>`).join('')}
     ${(()=>{const miss=Object.keys(mp.meals===3?SHARE3:SHARE4).filter(sl=>!day.meals.some(m=>m.slot===sl));return miss.length&&day.meals.length?`<div class="hint"><span>Для приёма «${miss.join('», «')}» нет блюд без исключённых продуктов, поэтому за день выходит меньше цели.</span></div>`:'';})()}
     <div class="hint"><span><b>Итого за день: ${fmt(day.k)} ккал, белок ${fmt(day.p)} г</b></span><span class="muted">Порции подобраны под твои цели. Нажми на продукт в блюде, чтобы заменить его. Граммы пересчитаются.</span></div>
@@ -1871,6 +1902,7 @@ document.addEventListener('click',e=>{
   const md=t.closest('[data-mday]');if(md){menuDay=+md.dataset.mday;renderMenu();return;}
   const ma=t.closest('[data-meat]');if(ma){const [di,mi]=ma.dataset.meat.split(':').map(Number);const m=weekMenu(weekStart(cur))[di].meals[mi];
     mutateDay(cur,d=>m.items.forEach(it=>d.meals.push({id:uidGen(),slot:m.dslot||m.slot,time:nowTime(),...mealFrom({...PF(it.n),n:it.n},it.g)})));toast('Добавлено: '+m.n);return;}
+  const mpt=t.closest('[data-mpart]');if(mpt){const [di,mi]=mpt.dataset.mpart.split(':').map(Number);openPart(di,mi);return;}
   const mit=t.closest('[data-mit]');if(mit){const [di,mi,idx]=mit.dataset.mit.split(':').map(Number);openItemSwap(di,mi,idx);return;}
   const sp=t.closest('[data-mprot]');if(sp){saveMenu({prot:+sp.dataset.mprot});menuSettings();return;}
   if(t.closest('[data-mcrea]')){saveMenu({crea:!mprefs().crea});menuSettings();return;}
@@ -1891,6 +1923,26 @@ function menuSettings(){const mp=mprefs();
    <div class="field"><span class="lbl">Добавки каждый день</span><div class="chips">${[[0,'Без протеина'],[30,'Протеин 30 г'],[60,'Протеин 60 г']].map(([g,l])=>`<button type="button" class="chip" data-mprot="${g}" aria-pressed="${mp.prot===g}">${l}</button>`).join('')}<button type="button" class="chip" data-mcrea aria-pressed="${mp.crea}">Креатин 5 г</button></div>
    <span class="small muted">Протеин на воде идёт в счёт калорий и белка — порции в блюдах станут меньше. 30 г ≈ 1 мерная ложка. Креатин без калорий, пить каждый день в любое время.</span></div>
    <p class="small muted" style="margin:0">Меню строится от целей во вкладке «Цели»: ${fmt(settings.kcal)} ккал и ${fmt(settings.p)} г белка.</p>`);}
+/* ---------- add a menu meal with other grams ---------- */
+let partM=null;
+function openPart(di,mi){const m=weekMenu(weekStart(cur))[di].meals[mi];partM=m;
+  openSheet(`<div class="row"><h2>Сколько съел?</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
+   <p style="margin:0;font-weight:700">${esc(m.n)}</p>
+   <div class="chips">${[[.25,'¼'],[.5,'½'],[.75,'¾'],[1,'Всё']].map(([f,l])=>`<button type="button" class="chip" data-pfrac="${f}">${l} порции</button>`).join('')}</div>
+   <div style="display:grid;gap:8px">${m.items.map((it,i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center"><label for="pg${i}" class="small">${esc(it.n)}</label><input id="pg${i}" data-pg="${i}" data-full="${it.g}" inputmode="decimal" value="${Math.round(it.g)}" aria-label="Граммы: ${esc(it.n)}"></div>`).join('')}</div>
+   <div class="small" id="partTot"></div>
+   <button type="button" class="btn" data-padd>Добавить в дневник</button>
+   <span class="small muted">Граммы можно поправить у каждого продукта. Поставь 0, если продукт не ел.</span>`);partTot();}
+function partVals(){return [...document.querySelectorAll('[data-pg]')].map(x=>({n:partM.items[+x.dataset.pg].n,g:Math.max(0,numIn(x.value)||0)}));}
+function partTot(){const el=$('partTot');if(!el)return;const t=mealTot(partVals());el.innerHTML=`<b>${fmt(t.k)} ккал · белок ${fmt1(t.p)} г</b>`;}
+document.addEventListener('input',e=>{if(e.target.matches('[data-pg]'))partTot();});
+document.addEventListener('click',e=>{const t=e.target;if(!partM||$('sheet').hidden)return;
+  const fr=t.closest('[data-pfrac]');if(fr){document.querySelectorAll('[data-pg]').forEach(x=>x.value=roundG(partM.items[+x.dataset.pg].n,+x.dataset.full*+fr.dataset.pfrac));partTot();return;}
+  if(t.closest('[data-padd]')){const v=partVals().filter(x=>x.g>0);if(!v.length){toast('Впиши граммы хотя бы у одного продукта');return;}
+    const m=partM;mutateDay(cur,d=>v.forEach(it=>d.meals.push({id:uidGen(),slot:m.dslot||m.slot,time:nowTime(),...mealFrom({...PF(it.n),n:it.n},Math.round(it.g))})));
+    closeSheet();partM=null;toast('Добавлено: '+m.n);}
+});
+
 /* ---------- swap one product inside a dish ---------- */
 let swCtx=null;
 function swCands(role,o,curN){const ex=mprefs().excl,all=allProducts().filter(p=>p.n!==curN&&!/Креатин/.test(p.n)&&!prodTags(p.n).some(t=>ex.includes(t)));const og=PF(o).g;
@@ -1928,12 +1980,12 @@ document.addEventListener('click',e=>{const t=e.target;if(!swCtx||$('sheet').hid
 });
 function shopList(){
   const wk=weekMenu(weekStart(cur)),agg={};
-  wk.forEach(d=>d.meals.forEach(m=>m.items.forEach(it=>{agg[it.n]=(agg[it.n]||0)+it.g;})));
-  const groups={};Object.entries(agg).forEach(([n,g])=>{const gr=PF(n).g;(groups[gr]=groups[gr]||[]).push([n,g]);});
+  const grp={};wk.forEach(d=>d.meals.forEach(m=>m.items.forEach(it=>{let n=it.n,g=it.g;if(DRY[n]){g=dryG(n,g);n=n.replace(/ варён(ый|ая)$/,'')+', сухая крупа';if(/Паста/.test(n))n='Паста, сухая';}grp[n]=PF(it.n).g;agg[n]=(agg[n]||0)+g;})));
+  const groups={};Object.entries(agg).forEach(([n,g])=>{const gr=grp[n];(groups[gr]=groups[gr]||[]).push([n,g]);});
   const body=Object.entries(groups).map(([gr,l])=>`<div><h3>${esc(gr)}</h3><ul class="mitems">${l.sort((a,b)=>a[0].localeCompare(b[0],'ru')).map(([n,g])=>`<li><span>${esc(n)}</span><span class="num">${n==='Яйца'?Math.ceil(g/55)+' шт.':(g>=1000?fmt1(g/1000)+' '+(/Молоко|Кефир/.test(n)?'л':'кг'):fmt(g)+' '+(/Молоко|Кефир/.test(n)?'мл':'г'))}</span></li>`).join('')}</ul></div>`).join('');
   openSheet(`<div class="row"><h2>Покупки на неделю</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
    <div id="shopText" style="display:grid;gap:12px">${body}</div>
-   <p class="small muted" style="margin:0">Вес мяса, круп и пасты указан в готовом виде. Сырое мясо при готовке теряет около четверти веса, а крупы при варке становятся в 2,5–3 раза тяжелее — сухих покупай примерно в 3 раза меньше.</p>
+   <p class="small muted" style="margin:0">Крупы и паста указаны в сухом виде — сколько купить. Мясо указано в готовом виде: сырого бери примерно на треть больше, оно при готовке теряет около четверти веса.</p>
    <button type="button" class="btn" id="shopCopy">Скопировать список</button>`);
 }
 
@@ -1942,9 +1994,26 @@ function checkDay(){const t=keyOf(new Date());if(t===TODAY)return;const was=cur=
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDay();});
 window.addEventListener('focus',checkDay);setInterval(checkDay,60000);
 /* ---------- boot ---------- */
-function render(){syncGoals();renderHeader();renderToday();renderMenu();renderFood();renderProgToday();renderGym();renderProgress();renderProtCalc();renderPlan();renderProgCard();}
+function render(){syncGoals();renderBackup();renderHeader();renderToday();renderMenu();renderFood();renderProgToday();renderGym();renderProgress();renderProtCalc();renderPlan();renderProgCard();}
 $('slot').value=slotNow();
 setTab(tab);buildProducts();renderGroups();renderRir();exChange(false);fillGoals();render();
+
+/* ---------- version and update check ---------- */
+const APP_VER='2026-12-03.2';
+$('appVer').textContent=APP_VER.replace(/^(\d{4})-(\d\d)-(\d\d)\.?(\d*)$/,(m,y,mo,d,n)=>`${+d}.${mo}.${y}${n?' ('+n+')':''}`);
+async function checkUpdate(manual){
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=(await r.json()).v;
+    if(v&&v!==APP_VER){$('updBar').hidden=false;return true;}
+    if(manual)toast('У тебя последняя версия');}
+  catch(e){if(manual)toast('Нет интернета — не получилось проверить');}
+  return false;}
+$('updGo').onclick=async()=>{$('updGo').disabled=true;$('updGo').textContent='Обновляю…';
+  try{const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}catch(e){}
+  try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}catch(e){}
+  location.reload();};
+$('verCheck').onclick=()=>checkUpdate(true);
+checkUpdate(false);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate(false);});
 
 /* ---------- app shell: install hint, offline, persistent storage ---------- */
 (function(){
